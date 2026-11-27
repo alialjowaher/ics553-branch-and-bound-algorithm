@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Branch and Bound Lab</title>
+  <meta name="description" content="Interactive, step-by-step lab for the branch-and-bound algorithm for the traveling salesman problem (Alsuwaiyel, Section 12.5).">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="8" r="5"/><circle cx="10" cy="30" r="5"/><circle cx="30" cy="30" r="5" class="cut-node"/>
+        <path d="M20 13 L11 25 M20 13 L29 25"/><path d="M24 19 L28 15" class="snip"/>
+      </svg>
+      <div>
+        <h1>Branch and Bound Lab</h1>
+        <p>ICS 553 Advanced Algorithms, following Alsuwaiyel, Section 12.5</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Lab sections">
+      <button role="tab" id="tab-btn-tsp" aria-selected="true" aria-controls="tab-tsp">Traveling salesman</button>
+      <button role="tab" id="tab-btn-strat" aria-selected="false" aria-controls="tab-strat" tabindex="-1">Search strategies</button>
+      <button role="tab" id="tab-btn-quiz" aria-selected="false" aria-controls="tab-quiz" tabindex="-1">Check yourself</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= TSP LAB ================= -->
+    <section id="tab-tsp" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tsp">
+      <div class="toolbar">
+        <div class="setup">
+          <label>Instance
+            <select id="instance">
+              <option value="book">Book example (Fig. 12.5)</option>
+              <option value="r4">Random, 4 cities</option>
+              <option value="r5">Random, 5 cities</option>
+              <option value="r6">Random, 6 cities</option>
+              <option value="custom">Your own matrix…</option>
+            </select>
+          </label>
+          <label>Split rule
+            <select id="rule">
+              <option value="book">Book's choices</option>
+              <option value="penalty">Max penalty</option>
+            </select>
+          </label>
+          <label>Search
+            <select id="strategy">
+              <option value="LC">Least cost (heap)</option>
+              <option value="FIFO">FIFO (queue)</option>
+              <option value="LIFO">LIFO (stack)</option>
+            </select>
+          </label>
+          <button id="reroll" class="ghost" hidden>New random matrix</button>
+          <button id="edit" class="ghost" hidden>Edit matrix</button>
+        </div>
+        <div class="player" aria-label="Step controls">
+          <button id="first" class="icon" aria-label="Restart" title="Restart (Home)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M16 4 8 10l8 6z"/></svg></button>
+          <button id="prev" class="icon" aria-label="Previous step" title="Previous step (←)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 6 10l7 6z"/></svg></button>
+          <button id="play" class="primary" aria-label="Play">Play</button>
+          <button id="next" class="icon" aria-label="Next step" title="Next step (→)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l7 6-7 6z"/></svg></button>
+          <button id="last" class="icon" aria-label="Jump to the end" title="Jump to the end (End)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4v12M4 4l8 6-8 6z"/></svg></button>
+          <input id="scrub" type="range" min="0" max="1" value="0" aria-label="Step">
+          <span id="counter" class="counter">1 / 1</span>
+          <label class="speed">Speed
+            <select id="speed">
+              <option value="0.6">Slow</option>
+              <option value="1" selected>Normal</option>
+              <option value="1.8">Fast</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="col-left">
+          <article class="narration" aria-live="polite">
+            <div class="step-head">
+              <span id="phase" class="phase">Setup</span>
+              <span id="step-no" class="step-no">Step 1</span>
+            </div>
+            <h2 id="step-title">Start</h2>
+            <div id="step-text" class="step-text"></div>
+          </article>
+
+          <section class="card matrix-card" aria-labelledby="matrix-title">
+            <div class="card-head">
+              <h3 id="matrix-title">Matrix</h3>
+              <button id="uninspect" class="link" hidden>Back to the current step</button>
+            </div>
+            <div class="matrix-wrap"><table id="matrix" class="mx"></table></div>
+            <ul class="key">
+              <li><i class="k k-min"></i>minimum</li>
+              <li><i class="k k-chosen"></i>split edge</li>
+              <li><i class="k k-blocked"></i>set to ∞</li>
+              <li><i class="k k-del"></i>deleted</li>
+              <li><i class="k k-tour"></i>tour edge</li>
+              <li><i class="k k-pen">4</i>penalty</li>
+            </ul>
+          </section>
+        </div>
+
+        <div class="col-right">
+          <section class="card tree-card" aria-labelledby="tree-title">
+            <div class="card-head">
+              <h3 id="tree-title">Search tree</h3>
+              <ul class="key">
+                <li><i class="k t-enode"></i>E-node</li>
+                <li><i class="k t-live"></i>live</li>
+                <li><i class="k t-expanded"></i>expanded</li>
+                <li><i class="k t-pruned"></i>pruned</li>
+                <li><i class="k t-solution"></i>best tour</li>
+              </ul>
+            </div>
+            <p class="hint">Left child: edge included. Right child (¬): edge excluded. Click any node to see its matrix.</p>
+            <div class="tree-wrap"><svg id="tree" role="img" aria-label="Branch and bound search tree"></svg></div>
+          </section>
+
+          <div class="bottom-row">
+            <section class="card live-card" aria-labelledby="live-title">
+              <div class="card-head"><h3 id="live-title">Live nodes</h3><span id="live-kind" class="sub">min-heap by bound</span></div>
+              <ol id="live" class="chips"></ol>
+              <div class="best">
+                <span>Best tour so far</span>
+                <strong id="U">U = ∞</strong>
+              </div>
+              <dl class="stats">
+                <div><dt>Generated</dt><dd id="st-gen">0</dd></div>
+                <div><dt>Expanded</dt><dd id="st-exp">0</dd></div>
+                <div><dt>Pruned</dt><dd id="st-pru">0</dd></div>
+                <div><dt>Max live</dt><dd id="st-max">0</dd></div>
+              </dl>
+            </section>
+            <section class="card graph-card" aria-labelledby="graph-title">
+              <div class="card-head"><h3 id="graph-title">Cities</h3><span class="sub" id="graph-sub">edges fixed in this subtree</span></div>
+              <svg id="graph" viewBox="0 0 300 250" role="img" aria-label="Cities and fixed edges"></svg>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <dialog id="editor" aria-labelledby="editor-title">
+        <form method="dialog" id="editor-form">
+          <h2 id="editor-title">Your own cost matrix</h2>
+          <p>Row = from, column = to. Enter whole numbers from 1 to 999. The diagonal is always ∞.</p>
+          <label class="inline">Cities
+            <select id="ed-n"><option>3</option><option>4</option><option selected>5</option><option>6</option></select>
+          </label>
+          <div id="ed-grid" class="ed-grid"></div>
+          <p id="ed-error" class="error" role="alert"></p>
+          <div class="dialog-actions">
+            <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+            <button id="ed-run" value="run" class="primary">Run on this matrix</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+
+    <!-- ================= STRATEGIES ================= -->
+    <section id="tab-strat" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-strat" hidden>
+      <div class="strat-grid">
+        <div class="card strat-tree-card">
+          <div class="card-head">
+            <h3>One tree, three orders</h3>
+            <div class="segmented" role="radiogroup" aria-label="Strategy">
+              <button role="radio" aria-checked="true" data-s="FIFO">FIFO</button>
+              <button role="radio" aria-checked="false" data-s="LIFO">LIFO</button>
+              <button role="radio" aria-checked="false" data-s="LC">Least cost</button>
+            </div>
+          </div>
+          <p class="hint">Red numbers are each node's cost (its bound). Only least-cost search uses them. Gold badges show the order in which nodes become the E-node.</p>
+          <svg id="s-tree" viewBox="0 0 440 280" role="img" aria-label="Example state-space tree"></svg>
+          <div class="order-row">
+            <span>E-node order</span>
+            <ol id="s-order" class="order-slots"></ol>
+          </div>
+        </div>
+        <div class="strat-side">
+          <article class="narration small" aria-live="polite">
+            <div class="step-head"><span id="s-phase" class="phase">Queue</span><span id="s-step" class="step-no">Step 1</span></div>
+            <h2 id="s-title">Start</h2>
+            <div id="s-text" class="step-text"></div>
+          </article>
+          <div class="card ds-card">
+            <div class="card-head"><h3 id="s-ds-title">Queue</h3><span id="s-ds-sub" class="sub">front on the left</span></div>
+            <ol id="s-ds" class="chips ds"></ol>
+          </div>
+          <div class="player compact">
+            <button id="s-first" class="icon" aria-label="Restart"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M16 4 8 10l8 6z"/></svg></button>
+            <button id="s-prev" class="icon" aria-label="Previous step"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 6 10l7 6z"/></svg></button>
+            <button id="s-play" class="primary">Play</button>
+            <button id="s-next" class="icon" aria-label="Next step"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l7 6-7 6z"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUIZ ================= -->
+    <section id="tab-quiz" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-quiz" hidden>
+      <div class="quiz-head">
+        <h2>Check yourself</h2>
+        <p>Seven questions on the lab. Pick an answer to see why it is right or wrong.</p>
+        <p class="score" id="score">0 of 7 answered</p>
+      </div>
+      <ol id="quiz" class="quiz"></ol>
+      <button id="quiz-reset" class="ghost">Start the questions again</button>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Sources: M. H. Alsuwaiyel, <i>Algorithms: Design Techniques and Analysis</i>, revised ed. (2016), Section 12.5;
+    GeeksforGeeks, “Introduction to Branch and Bound”. Keyboard: ← and → step, Space plays or pauses.
+  </footer>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
